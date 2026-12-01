@@ -17,6 +17,8 @@ _wm_*.png
 
 # 旧水彩插画（已换成 12 张统一风格原型，本地保留不再入库）
 img/*.jpg
+img/*.png
+img/Watercolor_*.png
 img/v2/
 img/ui/cat-chef.webp
 img/ui/cat-pair.webp
