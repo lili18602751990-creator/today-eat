@@ -134,12 +134,15 @@ body{
 .pets{
   position:relative;width:104%;margin:10px -2% 0;flex:none;
   display:grid;place-items:center;
+  /* 按"欢呼"那张定高度，切换时下方内容不跳动 */
+  aspect-ratio:900/528;
   padding:0;border:0;background:none;
   cursor:pointer;
 }
 .pets__img{
   grid-area:1/1;
-  width:100%;height:auto;display:block;
+  width:100%;height:auto;
+  display:block;
   opacity:0;transition:opacity .26s ease;
   pointer-events:none;
   -webkit-user-select:none;user-select:none;
