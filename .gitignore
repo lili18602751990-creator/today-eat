@@ -1,0 +1,10 @@
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.shots/
+_t.html
+_m.html
+_s.html
+.ev.js
+.gh_new.png
