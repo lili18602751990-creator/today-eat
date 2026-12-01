@@ -14,3 +14,9 @@ _s.html
 _check.cjs
 _zoom.png
 _wm_*.png
+
+# 旧水彩插画（已换成 12 张统一风格原型，本地保留不再入库）
+img/*.jpg
+img/v2/
+img/ui/cat-chef.webp
+img/ui/cat-pair.webp

@@ -1,18 +1,15 @@
-/* 今天吃了吗 — 交互逻辑 */
+/* 今天吃什么 — 交互逻辑 */
 
 const $ = (id) => document.getElementById(id);
 
 const sOpen = $('s-open');
-const sCookie = $('s-cookie');
 const sScene = $('s-scene');
 const sQuiz = $('s-quiz');
 const sResult = $('s-result');
-const cookieBtn = $('cookieBtn');
-const qText = $('qText');
 const optsBox = $('opts');
 const btnNext = $('btnNext');
-const pips = Array.from(document.querySelectorAll('.dot'));
-const quizLabel = document.querySelector('.quiz-label');
+const tabEls = Array.from(document.querySelectorAll('.tab'));
+const pets = $('pets');
 
 const CAT_WEIGHT = { reality: 1.0, hope: 1.05, whimsy: 1.35 };
 const CAT_ORDER = ['reality', 'hope', 'whimsy'];
@@ -28,17 +25,17 @@ const SCENE_SCENT = {
   company: 'share'
 };
 
-/* 选项前面那枚小图标，按文字固定挑一个，刷新也不会跳 */
 const EMO_Q = ['🍚','🥢','🍜','🍲','🧋','🍱','🌙','☁️','🔥','🥟','🍞','🧊'];
 const EMO_OPT = ['🍜','🍛','🍙','🍤','🥘','🍢','🍰','🌶️','🍺','🥗','🍳','🧁','🍡','🍱','🥟','🍲'];
 
 const state = {
   scene: null,
-  round: [],        // 本轮三道题
+  round: [],
   idx: 0,
   answers: [],
   usedDishes: new Set(),
-  locked: false
+  locked: false,
+  cheering: false
 };
 
 function hashStr(str) {
@@ -48,6 +45,49 @@ function hashStr(str) {
 }
 function emoOf(str, pool) {
   return pool[hashStr(str) % pool.length];
+}
+
+/* ---------- 淘宝闪购跳转 ---------- */
+const UA = navigator.userAgent;
+const IS_ANDROID = /Android/i.test(UA);
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/i.test(UA) && navigator.maxTouchPoints > 1);
+
+function taobaoLinks(dish) {
+  const q = encodeURIComponent(dish);
+  const web = 'https://s.taobao.com/search?q=' + q;
+  return {
+    web: web,
+    /* iOS：直接喂 scheme，1.5s 后还在页面上就说明没装 App，回落网页 */
+    scheme: 'taobao://s.taobao.com/search?q=' + q,
+    /* Android：intent 自带兜底地址，唤不起来会自动打开网页 */
+    intent: 'intent://s.taobao.com/search?q=' + q +
+            '#Intent;scheme=taobao;package=com.taobao.taobao;' +
+            'S.browser_fallback_url=' + encodeURIComponent(web) + ';end'
+  };
+}
+
+function wireTaobao(dish) {
+  const t = taobaoLinks(dish);
+  const a = $('btnTaobao');
+  a.textContent = '淘宝闪购 · 搜「' + dish + '」';
+
+  if (IS_ANDROID) {
+    a.setAttribute('href', t.intent);
+    a.removeAttribute('target');
+    a.onclick = null;
+  } else if (IS_IOS) {
+    a.setAttribute('href', t.scheme);
+    a.removeAttribute('target');
+    a.onclick = function () {
+      setTimeout(function () {
+        if (!document.hidden) window.location.href = t.web;
+      }, 1500);
+    };
+  } else {
+    a.setAttribute('href', t.web);
+    a.setAttribute('target', '_blank');
+    a.onclick = null;
+  }
 }
 
 /* ---------- 题库抽取：同一批题十轮内不重复 ---------- */
@@ -157,13 +197,6 @@ function todayCount(dish) {
   return 8 + (h % 253);
 }
 
-/* 热门推荐上的参考价：按菜品量级粗分，不做真实报价 */
-function priceOf(card) {
-  const h = hashStr(card.id);
-  const big = /烤鸭|大盘鸡|烤鱼|自助|日料|铁锅|石锅|烤羊|咖喱蟹|串串|烤鱼|羊排|拼盘|扇贝|生蚝/.test(card.dish);
-  return big ? 46 + (h % 38) : 16 + (h % 14);
-}
-
 /* ---------- 渲染 ---------- */
 function show(el) {
   el.classList.remove('is-hidden');
@@ -175,63 +208,38 @@ function currentScene() {
   return SCENES.filter((s) => s.id === state.scene)[0] || SCENES[0];
 }
 
-/* 开场的热门推荐：四道随机菜，替掉一张空白的首页
-   画还没生成的菜就换一张，别让首页一半是空盘子 */
-function renderHot() {
-  const grid = $('hotGrid');
-  if (!grid) return;
-  grid.innerHTML = '';
+/* ---------- 首页：坐着 → 点一下欢呼 ---------- */
+function cheerAndGo() {
+  if (state.cheering) return;
+  state.cheering = true;
 
-  const used = new Set();
-  const slots = [];
+  $('petsSit').classList.remove('is-on');
+  $('petsCheer').classList.add('is-on');
+  pets.classList.add('is-cheer');
+  $('petsHint').textContent = '它们同意了！这就去挑';
+  $('btnStart').disabled = true;
 
-  function pickCardForHot() {
-    const rest = CARDS.filter((c) => !used.has(c.id));
-    const card = rest[Math.floor(Math.random() * rest.length)];
-    used.add(card.id);
-    return card;
-  }
-
-  for (let i = 0; i < 4; i++) {
-    const a = document.createElement('div');
-    a.className = 'hot__item';
-    const pic = document.createElement('div');
-    pic.className = 'hot__pic';
-    const name = document.createElement('p');
-    name.className = 'hot__name';
-    const price = document.createElement('p');
-    price.className = 'hot__price';
-    a.appendChild(pic);
-    a.appendChild(name);
-    a.appendChild(price);
-    grid.appendChild(a);
-    slots.push({ pic: pic, name: name, price: price });
-    fillSlot(slots[i]);
-  }
-
-  function fillSlot(slot, tries) {
-    tries = tries || 0;
-    const card = pickCardForHot();
-
-    slot.name.textContent = card.dish;
-    slot.price.textContent = '¥' + priceOf(card);
-
-    const im = new Image();
-    im.alt = '';
-    im.onload = function () {
-      slot.pic.innerHTML = '';
-      slot.pic.classList.remove('is-empty');
-      slot.pic.appendChild(im);
-    };
-    im.onerror = function () {
-      if (tries < 8) fillSlot(slot, tries + 1);
-      else slot.pic.classList.add('is-empty');
-    };
-    im.src = 'img/' + card.id + '.jpg';
-  }
+  setTimeout(goScene, 980);
 }
 
-/* 场景选择屏 */
+function backHome() {
+  hide(sResult);
+  hide(sScene);
+  hide(sQuiz);
+  show(sOpen);
+
+  state.scene = null;
+  state.answers = [];
+  state.cheering = false;
+
+  $('petsSit').classList.add('is-on');
+  $('petsCheer').classList.remove('is-on');
+  pets.classList.remove('is-cheer');
+  $('petsHint').textContent = '戳一下小动物，看看它们同不同意';
+  $('btnStart').disabled = false;
+}
+
+/* ---------- 场景选择屏 ---------- */
 function renderSceneScreen() {
   const grid = $('sceneGrid');
   grid.innerHTML = '';
@@ -256,26 +264,23 @@ function chooseScene(btn, sc) {
   btn.classList.add('picked');
 
   state.scene = sc.id;
-  prefetchScene(sc.id);
 
   setTimeout(() => {
     state.locked = false;
     startQuiz();
-  }, 260);
+  }, 250);
 }
 
+/* ---------- 答题 ---------- */
 function renderQuestion(i) {
   const q = state.round[i];
   state.locked = false;
   state.idx = i;
 
-  pips.forEach((p, k) => p.classList.toggle('done', k < i));
-  if (quizLabel) quizLabel.textContent = (i + 1) + ' / ' + state.round.length;
+  tabEls.forEach((t, k) => t.classList.toggle('is-on', k === i));
+  $('pagerNum').textContent = (i + 1) + ' / ' + state.round.length;
 
-  const emo = $('qEmo');
-  if (emo) emo.textContent = emoOf(q.q, EMO_Q);
-
-  qText.innerHTML = q.q.replace(/「([^」]*)」/g, '<em>「$1」</em>');
+  $('qText').innerHTML = q.q.replace(/「([^」]*)」/g, '<em>「$1」</em>');
   optsBox.innerHTML = '';
 
   const base = hashStr(q.q) % EMO_OPT.length;
@@ -301,19 +306,14 @@ function renderQuestion(i) {
 
   btnNext.disabled = true;
   btnNext.textContent = i === state.round.length - 1 ? '看看今天吃什么' : '下一题';
-
-  const wrap = qText.parentElement;
-  wrap.classList.remove('q-enter');
-  void wrap.offsetWidth;
-  wrap.classList.add('q-enter');
 }
 
 function choose(btn, opt) {
   if (state.locked) return;
   state.locked = true;
 
+  Array.from(optsBox.children).forEach((c) => { c.classList.remove('picked'); c.disabled = true; });
   btn.classList.add('picked');
-  Array.from(optsBox.children).forEach((c) => { c.disabled = true; });
   state.answers.push(opt);
 
   btnNext.disabled = false;
@@ -324,77 +324,36 @@ function finish() {
   const reason = pickReason(card, state.answers) || FALLBACK_REASON;
 
   const img = $('cardImg');
-  const shot = $('shot');
-
-  img.onerror = function () { shot.classList.add('shot--empty'); };
-  img.onload = function () { shot.classList.remove('shot--empty'); };
-
-  img.src = 'img/' + card.id + '.jpg';
+  img.classList.remove('is-in');
+  img.src = 'img/food/' + picOf(card) + '.jpg';
   img.alt = card.dish;
 
   $('cardBadge').textContent = card.type;
   $('dish').textContent = card.dish;
   $('why').textContent = '因为你说『' + reason.phrase + '』';
 
-  $('srcEmo').textContent = card.type === '书' ? '📖' : '🎬';
-  $('srcTitle').textContent = '来自' + card.type + '《' + card.title + '》';
+  const label = card.type === '书' ? '书籍' : card.type;
+  $('srcTitle').textContent = '来自' + label + '《' + card.title + '》' + (card.year ? ' · ' + card.year : '');
   $('srcQuote').textContent = '「' + card.hook + '」';
-  $('count').innerHTML =
-    '今天已有 <strong>' + todayCount(card.dish) + '</strong> 人和你吃了同一口';
-  $('order').textContent = card.order;
   $('link').textContent = card.link;
 
-  const tail = $('resultTail');
-  if (tail) tail.textContent = currentScene().tail;
+  $('count').innerHTML = '今天已有 <strong>' + todayCount(card.dish) + '</strong> 人和你吃了同一口';
 
-  const eat = $('btnEat');
-  eat.textContent = '去点单';
-  eat.disabled = false;
+  wireTaobao(card.dish);
 
   hide(sQuiz);
   show(sResult);
 
-  const inner = document.querySelector('.result-inner');
-  inner.style.animation = 'none';
-  void inner.offsetWidth;
-  inner.style.animation = '';
-
-  img.classList.remove('is-in');
   void img.offsetWidth;
   img.classList.add('is-in');
-
-  const scroller = document.querySelector('.r-scroll');
-  scroller.scrollTop = 0;
-  scroller.classList.toggle('is-more', scroller.scrollHeight > scroller.clientHeight + 4);
 }
 
 /* ---------- 流程 ---------- */
-function goCookie() {
-  renderHot();
+function goScene() {
+  prefetchFood();
+  renderSceneScreen();
   hide(sOpen);
-  show(sCookie);
-}
-
-function crackAndStart() {
-  if (cookieBtn.classList.contains('is-cracked')) return;
-  cookieBtn.classList.add('is-cracked');
-
-  setTimeout(() => {
-    renderSceneScreen();
-    hide(sCookie);
-    show(sScene);
-  }, 820);
-}
-
-function backToStart() {
-  hide(sResult);
-  hide(sScene);
-  hide(sQuiz);
-  hide(sCookie);
-  show(sOpen);
-  cookieBtn.classList.remove('is-cracked');
-  state.scene = null;
-  state.answers = [];
+  show(sScene);
 }
 
 function startQuiz() {
@@ -406,20 +365,30 @@ function startQuiz() {
   renderQuestion(0);
 }
 
-$('btnCrack').addEventListener('click', goCookie);
-cookieBtn.addEventListener('click', crackAndStart);
-cookieBtn.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); crackAndStart(); }
+/* ---------- 预取：只有 12 张原型图，一次性都拿下来 ---------- */
+let prefetchedFood = false;
+function prefetchFood() {
+  if (prefetchedFood) return;
+  prefetchedFood = true;
+  PIC_KEYS.forEach((k, i) => {
+    setTimeout(() => { new Image().src = 'img/food/' + k + '.jpg'; }, i * 110);
+  });
+}
+
+/* ---------- 事件 ---------- */
+pets.addEventListener('click', cheerAndGo);
+pets.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cheerAndGo(); }
 });
+$('btnStart').addEventListener('click', cheerAndGo);
 
 btnNext.addEventListener('click', () => {
   const isLast = state.idx === state.round.length - 1;
-  pips[state.idx].classList.add('done');
   if (isLast) finish();
   else renderQuestion(state.idx + 1);
 });
 
-$('btnBackScene').addEventListener('click', backToStart);
+$('btnBackScene').addEventListener('click', backHome);
 
 $('btnBackQuiz').addEventListener('click', () => {
   state.locked = false;
@@ -429,17 +398,11 @@ $('btnBackQuiz').addEventListener('click', () => {
 });
 
 $('btnAgain').addEventListener('click', () => {
-  // 「再来一次」回到场景选择，处境可能已经变了
+  // 「再拆一个」回到场景选择，处境可能已经变了
   state.locked = false;
   renderSceneScreen();
   hide(sResult);
   show(sScene);
-});
-
-$('btnEat').addEventListener('click', function () {
-  this.textContent = '好，去吃吧 ✓';
-  this.disabled = true;
-  setTimeout(backToStart, 900);
 });
 
 /* 键盘：数字键选择（桌面预览方便） */
@@ -449,26 +412,3 @@ document.addEventListener('keydown', (e) => {
   if (n >= 1 && n <= optsBox.children.length) optsBox.children[n - 1].click();
   if (e.key === 'Enter' && !btnNext.disabled) btnNext.click();
 });
-
-/* ---------- 预取：只取当前场景会用到的那一批 ---------- */
-const prefetched = new Set();
-function prefetchScene(sceneId) {
-  const pool = CARDS.filter((c) => c.scenes && c.scenes.indexOf(sceneId) > -1);
-  const shuffled = pool.slice().sort(() => Math.random() - 0.5).slice(0, 26);
-
-  let i = 0;
-  function step() {
-    if (i >= shuffled.length) return;
-    const src = 'img/' + shuffled[i++].id + '.jpg';
-    if (!prefetched.has(src)) {
-      prefetched.add(src);
-      const im = new Image();
-      im.src = src;
-    }
-    setTimeout(step, 180);
-  }
-  setTimeout(step, 500);
-}
-
-/* 首屏就把热门推荐填上，进页面不空 */
-renderHot();
