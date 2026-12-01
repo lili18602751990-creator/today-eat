@@ -275,7 +275,9 @@ h1,h2,.dish{-webkit-text-stroke:.72px currentColor;}
   padding:16px 20px 18px;text-align:center;
   flex:1 1 auto;min-height:0;
   overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  scrollbar-width:none;              /* 真机上滚动条本来会自己隐藏，桌面预览时别露出来 */
 }
+.card__body::-webkit-scrollbar{display:none;}
 .dish{font-size:25px;font-weight:400;letter-spacing:.03em;margin:0 0 7px;line-height:1.34;}
 
 .why{font-size:11px;color:var(--amber);letter-spacing:.05em;margin:0 0 10px;}
