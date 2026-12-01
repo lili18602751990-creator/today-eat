@@ -456,3 +456,18 @@ body{
 @media (prefers-reduced-motion: reduce){
   *{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;}
 }
+
+/* 轻提示：微信里复制菜名后告诉用户下一步该干嘛 */
+#toast{
+  position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));
+  transform:translate(-50%,14px);
+  max-width:min(86vw,340px);
+  padding:10px 16px;
+  background:var(--ink);color:var(--cream);
+  border:2.5px solid var(--ink);border-radius:16px;
+  box-shadow:0 6px 0 rgba(0,0,0,.2);
+  font-size:12px;line-height:1.5;letter-spacing:.02em;text-align:center;
+  opacity:0;pointer-events:none;z-index:90;
+  transition:opacity .22s ease,transform .22s cubic-bezier(.2,1.4,.5,1);
+}
+#toast.is-on{opacity:1;transform:translate(-50%,0);}

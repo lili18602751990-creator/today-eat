@@ -4,6 +4,7 @@ desktop.ini
 *.log
 .shots/
 _t.html
+_ua.html
 _m.html
 _s.html
 .ev.js

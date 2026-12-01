@@ -53,11 +53,20 @@ python -m http.server 8000
 
 ## 关于淘宝闪购
 
-结果页按钮会按菜名生成跳转链接，分平台处理：
+结果页按钮会按菜名生成跳转链接，分环境处理：
 
-- **Android**：`intent://...#Intent;scheme=taobao;package=com.taobao.taobao;S.browser_fallback_url=<网页版>;end` —— 唤不起 App 会自动落到网页
-- **iOS**：`taobao://s.taobao.com/search?q=菜名`，1.5 秒后仍在页面上则回落网页
-- **桌面**：直接开 `https://s.taobao.com/search?q=菜名`
+| 环境 | 点击后 | 为什么这么处理 |
+|---|---|---|
+| 微信 / QQ / 微博内置浏览器 | 复制菜名 + 弹提示「打开淘宝粘贴搜索」 | 这三家会拦掉一切非 http(s) 的 scheme，也会拦淘宝域名，点 scheme 是**彻底没反应** |
+| iOS Safari 等 | `taobao://s.taobao.com/search?q=菜名` 唤起 App，1.2 秒没离开就落网页 | 淘宝没装时不会卡死在「无法打开」 |
+| Android Chrome 等 | `intent://...#Intent;scheme=taobao;package=com.taobao.taobao;S.browser_fallback_url=<网页版>;end`，另加 1.2 秒手动兜底 | 部分内核不认 intent 协议，需要自己落网页 |
+| 桌面浏览器 | 新标签开 `https://s.taobao.com/search?q=菜名` | —— |
+
+三条硬规则：
+
+1. **`href` 永远是真实可打开的 https 地址**，scheme 只放在 `onclick` 里。JS 没跑起来或唤端失败，点击也不会是死路。
+2. **scheme 必须在点击手势栈内同步赋值**（`location.href = scheme` 不能包在 `setTimeout` 里），否则 iOS 会静默拒绝。
+3. **复制要走同步 `execCommand`**，异步剪贴板 API 在无焦点时会一直挂起不返回，必须加超时兜底，否则用户点了永远等不到提示。
 
 淘宝闪购没有公开的独立 H5 入口，所以落地方式是**唤起淘宝并搜索这道菜**，
 用户进 App 后在闪购频道下单。要换成带返佣的淘宝客链接，替换 `app.js` 里的

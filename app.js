@@ -51,43 +51,135 @@ function emoOf(str, pool) {
 const UA = navigator.userAgent;
 const IS_ANDROID = /Android/i.test(UA);
 const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/i.test(UA) && navigator.maxTouchPoints > 1);
+/* 这些 App 的内置浏览器会拦掉一切非 http(s) 的 scheme，也会拦淘宝域名：
+   在它们里面点 taobao:// 或 intent:// 是彻底没反应，必须换成复制菜名 */
+const IN_WECHAT = /MicroMessenger/i.test(UA);
+const IN_QQ = !IN_WECHAT && /\bQQ\/[\d.]+/i.test(UA);
+const IN_WEIBO = !IN_WECHAT && /Weibo/i.test(UA);
+const SCHEME_BLOCKED = IN_WECHAT || IN_QQ || IN_WEIBO;
 
 function taobaoLinks(dish) {
   const q = encodeURIComponent(dish);
+  /* 兜底永远走 https：手机浏览器、桌面浏览器都能直接打开，不会被 any 层拦 */
   const web = 'https://s.taobao.com/search?q=' + q;
   return {
     web: web,
-    /* iOS：直接喂 scheme，1.5s 后还在页面上就说明没装 App，回落网页 */
+    /* iOS：唤起 App 后搜同一道菜 */
     scheme: 'taobao://s.taobao.com/search?q=' + q,
-    /* Android：intent 自带兜底地址，唤不起来会自动打开网页 */
+    /* Android：intent 自带兜底地址，唤不起来会自己落 web */
     intent: 'intent://s.taobao.com/search?q=' + q +
             '#Intent;scheme=taobao;package=com.taobao.taobao;' +
             'S.browser_fallback_url=' + encodeURIComponent(web) + ';end'
   };
 }
 
+/* ---------- 复制 + 轻提示（微信里唯一的出路） ---------- */
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, ta.value.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function copyText(text, cb) {
+  /* 1. 先同步走 execCommand：必须在点击手势栈里，微信 X5 / 老安卓最认这个 */
+  if (fallbackCopy(text)) { cb(true); return; }
+
+  /* 2. 再试异步剪贴板 API。它在无焦点、权限弹窗没答的情况下会一直挂着不返回，
+        所以必须给个上限，否则用户点了永远等不到提示 */
+  if (!navigator.clipboard || !window.isSecureContext) { cb(false); return; }
+
+  let done = false;
+  const fin = function (ok) { if (!done) { done = true; cb(ok); } };
+  setTimeout(function () { fin(false); }, 900);
+  try {
+    navigator.clipboard.writeText(text).then(function () { fin(true); }, function () { fin(false); });
+  } catch (e) { fin(false); }
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  /* 先摘掉再挂上，连续点击也能重放动画 */
+  el.classList.remove('is-on');
+  void el.offsetWidth;
+  el.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove('is-on'); }, 2600);
+}
+
+function onTaobaoClick(e, t, dish) {
+  /* 微信 / QQ / 微博：链接和 scheme 都会被拦，改成复制菜名，至少让用户能搜到 */
+  if (SCHEME_BLOCKED) {
+    e.preventDefault();
+    copyText(dish, function (ok) {
+      toast(ok
+        ? '已复制「' + dish + '」· 打开淘宝粘贴搜索'
+        : '长按选中菜名复制，再去淘宝搜索');
+      /* 微信里再补一句怎么出去，不然用户会以为坏了 */
+      if (IN_WECHAT) {
+        setTimeout(function () {
+          toast('微信里打不开淘宝 · 右上角「在浏览器打开」可直达');
+        }, 2700);
+      }
+    });
+    return false;
+  }
+
+  /* 桌面浏览器：交给 href 的 https 链接，直接开新页 */
+  if (!IS_ANDROID && !IS_IOS) return true;
+
+  /* 手机普通浏览器：同步唤起 App（必须留在点击手势栈里，不能放 setTimeout），
+     唤不起来再落到 https，保证一定有反应 */
+  e.preventDefault();
+
+  let left = false;
+  const mark = function () { if (document.hidden) left = true; };
+  document.addEventListener('visibilitychange', mark);
+  window.addEventListener('pagehide', mark);
+
+  const t0 = Date.now();
+  setTimeout(function () {
+    document.removeEventListener('visibilitychange', mark);
+    window.removeEventListener('pagehide', mark);
+    if (left || document.hidden) return;          // 已经在淘宝 App 里了
+    if (Date.now() - t0 > 4000) return;           // 用户中途自己走了
+    location.href = t.web;                        // 同标签跳转，不会被弹窗拦截
+  }, 1200);
+
+  location.href = IS_ANDROID ? t.intent : t.scheme;
+  return false;
+}
+
 function wireTaobao(dish) {
   const t = taobaoLinks(dish);
   const a = $('btnTaobao');
-  a.textContent = '淘宝闪购 · 搜「' + dish + '」';
 
-  if (IS_ANDROID) {
-    a.setAttribute('href', t.intent);
-    a.removeAttribute('target');
-    a.onclick = null;
-  } else if (IS_IOS) {
-    a.setAttribute('href', t.scheme);
-    a.removeAttribute('target');
-    a.onclick = function () {
-      setTimeout(function () {
-        if (!document.hidden) window.location.href = t.web;
-      }, 1500);
-    };
+  if (SCHEME_BLOCKED) {
+    a.textContent = '复制「' + dish + '」去淘宝搜';
   } else {
-    a.setAttribute('href', t.web);
-    a.setAttribute('target', '_blank');
-    a.onclick = null;
+    a.textContent = '淘宝闪购 · 搜「' + dish + '」';
   }
+
+  /* href 永远是一个真实可打开的 https 地址：
+     JS 万一没跑起来、或被拦掉，点击也不会是死路 */
+  a.setAttribute('href', t.web);
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+  a.onclick = function (e) { return onTaobaoClick(e, t, dish); };
 }
 
 /* ---------- 题库抽取：同一批题十轮内不重复 ---------- */
