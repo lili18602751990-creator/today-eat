@@ -108,24 +108,11 @@ body{
    首页
    ========================================================== */
 .screen--open{
-  justify-content:flex-start;
+  justify-content:center;
   overflow-y:auto;overflow-x:hidden;
   -webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
   padding-bottom:calc(26px + env(safe-area-inset-bottom));
 }
-.family{width:100%;flex:none;margin:0 0 8px;}
-.family__kicker{margin:0;font-size:11px;letter-spacing:.04em;color:var(--terra-d);text-align:left;}
-.family__label{margin:4px 0 6px;font-size:11px;color:var(--ink-3);text-align:left;}
-.family__row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
-.family__card{
-  display:block;min-width:0;text-decoration:none;color:var(--ink);
-  background:var(--card);border:2px solid var(--ink);border-radius:14px;
-  padding:7px 8px 8px;text-align:left;
-}
-.family__card span{display:block;font-size:10px;color:var(--terra-d);letter-spacing:.02em;}
-.family__card strong{display:block;margin-top:1px;font-size:13px;font-weight:400;line-height:1.25;}
-.family__card.is-current{background:#F3E2CF;}
-.family__card:active{transform:translateY(1px);}
 
 .bunting{width:100%;height:48px;flex:none;margin:4px 0 -6px;overflow:visible;}
 
