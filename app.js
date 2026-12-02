@@ -504,3 +504,4 @@ document.addEventListener('keydown', (e) => {
   if (n >= 1 && n <= optsBox.children.length) optsBox.children[n - 1].click();
   if (e.key === 'Enter' && !btnNext.disabled) btnNext.click();
 });
+
